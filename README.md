@@ -281,6 +281,8 @@ cached, they first seed it from fsdk-containers' cosign-verified
 `ghcr.io/projectbluefin/printing-base-devel:<arch>-<key>` bundle; any failure
 falls back to a local build. CI passes `ci/buildstream.conf` to every `bst`
 call (`BST_FLAGS`), which fetches sources only from the Bluefin source cache.
+That file also lists GitHub's GNOME mirror for the `gnome-build-meta` junction,
+which BuildStream tries before gitlab.gnome.org.
 `bst-cache.yml` refills the cache on pushes to `main`, nightly and on
 dispatch (saved only when an arch fits in 9000 MB uncompressed; a larger
 cache warns and skips the save). Reset it with
