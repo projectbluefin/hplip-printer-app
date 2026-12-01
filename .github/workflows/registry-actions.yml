@@ -216,6 +216,8 @@ jobs:
       - name: Generate BuildStream-native SPDX SBOM
         # Source provenance comes from pinned refs; downloading every build
         # dependency is unnecessary and makes publishing depend on old mirrors.
+        env:
+          XDG_CONFIG_HOME: /src/ci
         run: just sbom
       # Everything is pushed, signed, attested and verified by digest; the
       # human-readable version tags are created only in the final step, so a
