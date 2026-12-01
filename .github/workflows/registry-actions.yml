@@ -214,7 +214,9 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
       - name: Generate BuildStream-native SPDX SBOM
-        run: just fetch && just sbom
+        # Source provenance comes from pinned refs; downloading every build
+        # dependency is unnecessary and makes publishing depend on old mirrors.
+        run: just sbom
       # Everything is pushed, signed, attested and verified by digest; the
       # human-readable version tags are created only in the final step, so a
       # failed release never leaves a tagged, unsigned image behind.
