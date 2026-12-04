@@ -44,6 +44,13 @@ if [[ -n "${PRINTER_APP_SERVER_OPTIONS:-}" ]]; then
   extra_opts+=(-o "server-options=$PRINTER_APP_SERVER_OPTIONS")
 fi
 
+# Host-network deployments can restrict printing and administration to this host.
+if [[ -n "${PRINTER_APP_LISTEN_HOSTNAME:-}" ]]; then
+  [[ "$PRINTER_APP_LISTEN_HOSTNAME" == localhost ]] \
+    || usage_error "PRINTER_APP_LISTEN_HOSTNAME supports only 'localhost'"
+  extra_opts+=(-o "listen-hostname=localhost")
+fi
+
 # Syntax first (exit 64), then what this image can honour (exit 78), so a
 # malformed value is diagnosed the same way on any host.
 if [[ -n "${PRINTER_APP_AUTH_SERVICE:-}" ]]; then

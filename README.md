@@ -210,6 +210,10 @@ for a malformed value, `78` for a value this image cannot honour):
   PAPPL options either weaken the appliance (`no-tls`, `none`) or are already
   the default, so they are rejected with exit `64`. `no-web-interface`
   disables the web admin UI entirely while IPP printing keeps working.
+- `PRINTER_APP_LISTEN_HOSTNAME=localhost` — restrict both printing and web
+  access to this computer when using host networking, as needed by Control
+  Center. Unset or empty keeps the default; other values are rejected with
+  exit `64`.
 
 `PRINTER_APP_SERVER_OPTIONS=no-web-interface` is therefore the only supported
 way to remove the web admin interface today. It goes further than the default:

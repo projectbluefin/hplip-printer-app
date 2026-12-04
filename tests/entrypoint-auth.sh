@@ -88,6 +88,18 @@ run 'no-web-interface is forwarded' \
     0 '-o server-options=no-web-interface' \
     'PRINTER_APP_SERVER_OPTIONS=no-web-interface'
 
+run 'localhost listener is forwarded' \
+    0 '-o listen-hostname=localhost' 'PRINTER_APP_LISTEN_HOSTNAME=localhost'
+run 'empty listener keeps the default' 0 '' 'PRINTER_APP_LISTEN_HOSTNAME='
+run 'listener and server options are both forwarded' \
+    0 '-o server-options=no-web-interface -o listen-hostname=localhost' \
+    'PRINTER_APP_SERVER_OPTIONS=no-web-interface' 'PRINTER_APP_LISTEN_HOSTNAME=localhost'
+for hostname in 0.0.0.0 127.0.0.1 example.com localhost,foo; do
+    run "listener $hostname is rejected" \
+        64 "PRINTER_APP_LISTEN_HOSTNAME supports only 'localhost'" \
+        "PRINTER_APP_LISTEN_HOSTNAME=$hostname"
+done
+
 # Only no-web-interface is accepted: no-tls and none weaken the appliance.
 for option in no-tls none web-remote bogus-option; do
     run "server option $option is rejected" \
