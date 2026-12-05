@@ -167,6 +167,7 @@ sbom:
         -v "${HOME}/.cache/buildstream:/root/.cache/buildstream:rw" \
         -v "${HOME}/.cache/pip:/root/.cache/pip:rw" \
         -w /src \
+        -e XDG_CONFIG_HOME \
         -e REVISION="$revision" \
         "{{ bst2_image }}" \
         bash -c '
