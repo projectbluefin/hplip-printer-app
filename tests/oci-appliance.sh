@@ -6,6 +6,7 @@ name=hplip-printer-app-smoke
 failure_name=hplip-printer-app-child-failure
 invalid_name=hplip-printer-app-invalid-port
 no_web_name=hplip-printer-app-no-web
+listen_name=hplip-printer-app-listen-localhost
 port="${PORT:-18030}"
 sink_port="$((port + 1000))"
 state="$(mktemp -d)"
@@ -15,7 +16,7 @@ cookies="$(mktemp)"
 sink_pid=
 
 cleanup() {
-  podman rm -f "$name" "$failure_name" "$invalid_name" "$no_web_name" >/dev/null 2>&1 || true
+  podman rm -f "$name" "$failure_name" "$invalid_name" "$no_web_name" "$listen_name" >/dev/null 2>&1 || true
   if [[ -n "$sink_pid" ]]; then
     kill "$sink_pid" >/dev/null 2>&1 || true
     wait "$sink_pid" 2>/dev/null || true
@@ -175,10 +176,24 @@ podman run --name "$invalid_name" -e PORT=invalid "$image" >/dev/null 2>&1 || st
 # form this application registers itself and the log views PAPPL registers in
 # papplSystemRun() regardless of the web interface, while IPP keeps working.
 http_status() {
-  local scheme="$1" path="$2"
+  local scheme="$1" path="$2" address="${3:-127.0.0.1}"
   curl --insecure --silent --output /dev/null --write-out '%{http_code}' \
-    "${scheme}://127.0.0.1:${port}${path}" || true
+    "${scheme}://${address}:${port}${path}" || true
 }
+
+# The host's own non-loopback IPv4 address (the source address of its default
+# route), used to check what a listener serves beyond loopback. No packet is
+# sent: connecting a UDP socket only selects the route.
+host_address="$(python3 -c '
+import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.connect(("192.0.2.1", 9))
+print(s.getsockname()[0])
+')"
+if [[ -z "$host_address" || "$host_address" == 127.* ]]; then
+  printf 'FAIL: no non-loopback IPv4 address to check the listener against (got %s)\n' "${host_address:-nothing}" >&2
+  exit 1
+fi
 podman run -d --name "$no_web_name" --network host -e PORT="$port" \
   -e PRINTER_APP_SERVER_OPTIONS=no-web-interface "$image" >/dev/null
 for _ in $(seq 1 90); do
@@ -199,9 +214,38 @@ for scheme in http https; do
     fi
   done
 done
+# Without PRINTER_APP_LISTEN_HOSTNAME the listener also answers on the host's
+# network address; this is the control for the restricted listener below.
+# curl reports 000 when it cannot connect.
+status="$(http_status http / "$host_address")"
+if [[ "$status" == 000* ]]; then
+  printf 'FAIL: unrestricted listener did not answer on %s:%s\n' "$host_address" "$port" >&2
+  exit 1
+fi
 podman exec "$no_web_name" hplip-printer-app -u "$system_uri" printers >/dev/null
 podman stop --time 15 "$no_web_name" >/dev/null
 podman rm "$no_web_name" >/dev/null
+
+# PRINTER_APP_LISTEN_HOSTNAME=localhost must bind the listener to loopback in
+# the built image: the host still reaches it on 127.0.0.1, but the host's
+# network address is refused. tests/entrypoint-auth.sh only checks the
+# argument the entrypoint passes; this checks that PAPPL honours it.
+podman run -d --name "$listen_name" --network host -e PORT="$port" \
+  -e PRINTER_APP_LISTEN_HOSTNAME=localhost "$image" >/dev/null
+if ! wait_for_http "$port"; then
+  podman logs "$listen_name" >&2 || true
+  printf 'FAIL: listener did not answer on 127.0.0.1:%s with PRINTER_APP_LISTEN_HOSTNAME=localhost\n' "$port" >&2
+  exit 1
+fi
+for scheme in http https; do
+  status="$(http_status "$scheme" / "$host_address")"
+  if [[ "$status" != 000* ]]; then
+    printf 'FAIL: %s://%s:%s/ returned %s with PRINTER_APP_LISTEN_HOSTNAME=localhost, expected no connection\n' "$scheme" "$host_address" "$port" "$status" >&2
+    exit 1
+  fi
+done
+podman stop --time 15 "$listen_name" >/dev/null
+podman rm "$listen_name" >/dev/null
 
 # An upgrade killed after the plugin directories were exchanged but before
 # the new version was registered (issue #16): the next start must complete
@@ -247,4 +291,4 @@ podman exec "$name" /usr/bin/bash -c '
 '
 podman stop --time 15 "$name" >/dev/null
 podman rm "$name" >/dev/null
-printf 'OK: HPLIP image printed PCL raster over IPP/socket, preserved state, closed every web route under no-web-interface and recovered an interrupted plugin upgrade\n'
+printf 'OK: HPLIP image printed PCL raster over IPP/socket, preserved state, closed every web route under no-web-interface, kept the localhost-only listener off the network and recovered an interrupted plugin upgrade\n'
