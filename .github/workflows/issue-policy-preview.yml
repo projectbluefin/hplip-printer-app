@@ -8,6 +8,7 @@ on:
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/workflows/issue-lifecycle.yml'
       - '.github/workflows/issue-policy-preview.yml'
+      - 'docs/issue-lifecycle.md'
   workflow_dispatch:
     inputs:
       caller-ref:
@@ -28,7 +29,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: projectbluefin/actions/.github/workflows/reusable-issue-policy-preview.yml@v1
+    uses: projectbluefin/actions/.github/workflows/reusable-issue-policy-preview.yml@996f0e14d3a74b4b6bc91db7f0c285daf9903a8e # v1
     with:
       caller-ref: ${{ inputs['caller-ref'] || github.event.pull_request.head.sha || github.sha }}
       issue: ${{ inputs.issue || '' }}
