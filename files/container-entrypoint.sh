@@ -142,6 +142,30 @@ for _ in $(seq 1 30); do
 done
 [[ -f /run/avahi-daemon/pid ]]
 
+# avahi-daemon writes its pid file before it answers on the system bus, and
+# PAPPL registers DNS-SD once while starting and never retries a failed
+# registration. Starting the application in that window makes PAPPL log
+# "Unable to register system, is the Avahi daemon running?" and leaves the
+# printer queues unadvertised until the next restart, so no print dialog on
+# this computer discovers them. Wait until the daemon answers a call, which
+# is the condition its D-Bus client needs, not just until it has a PID.
+avahi_ready=0
+for _ in $(seq 1 30); do
+  if DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
+    dbus-send --system --print-reply --dest=org.freedesktop.Avahi / \
+      org.freedesktop.Avahi.Server.GetAPIVersion >/dev/null 2>&1; then
+    avahi_ready=1
+    break
+  fi
+  sleep 0.1
+done
+if ((!avahi_ready)); then
+  printf 'Avahi did not answer on the system bus; DNS-SD advertisements would be missing\n' >&2
+  exit 1
+fi
+
+# Readiness is complete (tests/entrypoint-state.sh slices to this line).
+
 hplip-printer-app -o "server-port=$port" -o "log-file=$state/hplip-printer-app.log" "${extra_opts[@]}" server &
 children+=("$!")
 declare -F printer_app_start_countme >/dev/null && printer_app_start_countme "$state" hplip-printer-app

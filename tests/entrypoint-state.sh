@@ -52,7 +52,7 @@ slice() {
 setup="$work/setup.sh"
 slice '^state=/var/lib/hplip-printer-app$' '^export USB_QUIRK_DIR=' "$setup"
 readiness="$work/readiness.sh"
-slice '^dbus-daemon ' '^\[\[ -f /run/avahi-daemon/pid \]\]$' "$readiness"
+slice '^dbus-daemon ' '^# Readiness is complete' "$readiness"
 
 failures=0
 report() {
@@ -154,18 +154,21 @@ fi
 # Stand-in daemons are shell functions: each records that it started and, if
 # told to, creates its readiness signal after an optional delay. dbus-daemon
 # signals with a listening socket (the wait tests -S), avahi-daemon with a
-# pid file.
+# pid file. dbus-send stands in for the probe that asks Avahi to answer on
+# the system bus: it fails until the requested number of probes has passed.
 make_socket() {
     python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$1"
 }
 export -f make_socket
 
 # run_readiness <name> <dbus: ready|never> <avahi: ready|never> [dbus delay]
+#                [avahi bus: ready|never|<failed probes>]
 # Prints the started daemons, one per line, and returns the block's status.
 run_readiness() {
     local sandbox="$work/ready-$1"
     mkdir -p "$sandbox/run/dbus" "$sandbox/run/avahi-daemon"
     SANDBOX="$sandbox" DBUS_MODE="$2" AVAHI_MODE="$3" DBUS_DELAY="${4:-0}" \
+        AVAHI_BUS="${5:-ready}" \
         bash -c '
         set -euo pipefail
         started="$SANDBOX/started"
@@ -182,6 +185,16 @@ run_readiness() {
             if [ "$AVAHI_MODE" = ready ]; then
                 printf "%s\n" "$$" >"$SANDBOX/run/avahi-daemon/pid"
             fi
+        }
+        probes=0
+        dbus-send() {
+            probes=$((probes + 1))
+            printf "%s\n" "$probes" >"$SANDBOX/probes"
+            case "$AVAHI_BUS" in
+                never) return 1 ;;
+                ready) return 0 ;;
+                *) [ "$probes" -gt "$AVAHI_BUS" ] ;;
+            esac
         }
         children=()
         finish() {
@@ -223,6 +236,25 @@ if [ "$status" -eq 0 ]; then
     report "avahi-daemon never ready: block succeeded without avahi"
 elif [ "$out" != $'dbus-daemon\navahi-daemon' ]; then
     report "avahi-daemon never ready: started '$out', want dbus-daemon then avahi-daemon"
+fi
+
+# The pid file appears before Avahi answers, and PAPPL registers DNS-SD once
+# at startup. An answer after three failed probes must still be waited for,
+# so the application does not start into a failed registration.
+if ! out="$(run_readiness avahi-bus-late ready ready 0 3)"; then
+    report "avahi bus name late: block gave up before Avahi answered"
+elif [ "$(cat "$work/ready-avahi-bus-late/probes")" -ne 4 ]; then
+    report "avahi bus name late: $(cat "$work/ready-avahi-bus-late/probes") probe(s), want 4"
+elif [ "$out" != $'dbus-daemon\navahi-daemon' ]; then
+    report "avahi bus name late: started '$out', want dbus-daemon then avahi-daemon"
+fi
+
+status=0
+out="$(run_readiness avahi-bus-never ready ready 0 never 2>/dev/null)" || status=$?
+if [ "$status" -eq 0 ]; then
+    report "avahi bus name never: block started the application without DNS-SD"
+elif [ "$out" != $'dbus-daemon\navahi-daemon' ]; then
+    report "avahi bus name never: started '$out', want dbus-daemon then avahi-daemon"
 fi
 
 if [ "$failures" -ne 0 ]; then
