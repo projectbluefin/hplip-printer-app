@@ -28,6 +28,10 @@ jobs:
       actions: read
       issues: write
       pull-requests: write
-    uses: projectbluefin/actions/.github/workflows/reusable-issue-lifecycle.yml@996f0e14d3a74b4b6bc91db7f0c285daf9903a8e # v1
+    # The shared onboarding check (projectbluefin/actions
+    # scripts/check-issue-onboarding.py) accepts only the released @v1 ref for
+    # this production caller, as in chairlift and common. Third-party actions
+    # stay SHA-pinned.
+    uses: projectbluefin/actions/.github/workflows/reusable-issue-lifecycle.yml@v1
     with:
       apply: false
