@@ -166,10 +166,24 @@ The image does not run `cupsd` and creates no print queue on the host. After
 adding a printer in the web UI, the appliance advertises it on the LAN via
 DNS-SD (`_ipp._tcp`) as a driverless IPP Everywhere printer at
 `ipp://<host>:18030/ipp/print/<printer-name>` (where `<printer-name>` is the
-lowercased, hyphenated URI path shown in the web UI). Print dialogs and the
-host's CUPS discover it there with no driver; if they do not list it, check
-that the host's own `avahi-daemon` is running and that `ippfind` or
-`avahi-browse -rt _ipp._tcp` shows the printer.
+URI path shown in the web UI: the printer name with spaces replaced by
+underscores, case kept, for example `HP_LaserJet_M1212nf_MFP`). Print dialogs
+that browse DNS-SD (GNOME Settings, GTK print dialogs) discover it there with
+no driver; if they do not list it, check that the host's own `avahi-daemon`
+is running and that `ippfind` or `avahi-browse -rt _ipp._tcp` shows the
+printer. With `PRINTER_APP_LISTEN_HOSTNAME=localhost` (as Control Center sets
+it) the printer is advertised on the loopback interface only, so only this
+computer sees it.
+
+Flatpak apps such as Firefox or OnlyOffice do not browse DNS-SD: they list
+only the queues configured in the host's CUPS. While `lpstat -v` on the host
+shows no queue for the printer, those apps cannot print to it. Add a host
+queue that points at the appliance, once per printer:
+
+```sh
+lpadmin -p <queue-name> -E -m everywhere \
+  -v ipp://localhost:18030/ipp/print/<printer-name>
+```
 
 Network/USB discovery requires permissions and a reachable network; if an HP
 USB printer is assigned, pass **only** its `/dev/bus/usb` device with Podman's
