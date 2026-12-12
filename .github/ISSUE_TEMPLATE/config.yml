@@ -3,3 +3,6 @@ contact_links:
   - name: "How issues and PRs work here"
     url: https://github.com/projectbluefin/common/blob/main/docs/skills/label-workflow.md
     about: "What happens after an issue or pull request is opened."
+  - name: "Bug fix lifecycle"
+    url: https://github.com/projectbluefin/hplip-printer-app/blob/main/docs/issue-lifecycle.md
+    about: "How a merged fix reaches your image, and how to confirm it works."
