@@ -96,6 +96,12 @@
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["major"],
       "automerge": false
+    },
+    {
+      "description": "issue-lifecycle.yml must call the shared issue lifecycle workflow at the released @v1 ref: the shared onboarding check refuses a digest pin there. Renovate leaves the projectbluefin/actions ref in that file alone.",
+      "matchFileNames": [".github/workflows/issue-lifecycle.yml"],
+      "matchPackageNames": ["projectbluefin/actions"],
+      "enabled": false
     }
   ]
 }
