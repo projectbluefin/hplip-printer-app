@@ -1,0 +1,39 @@
+name: HP printer app issue lifecycle
+
+# Verify-after-ship only: this workflow manages awaiting-release and
+# needs-verification. Prow owns triage, kind and every other label.
+# Read-only for now: this calls the shared read-only preview workflow, which
+# has no write-capable job and no apply input. Enabling writes means switching
+# to reusable-issue-lifecycle.yml with the write set, as a separate maintainer
+# decision.
+on:
+  issues:
+    types: [reopened, edited, labeled, unlabeled]
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+  schedule:
+    - cron: '37 * * * *'
+  # The shared onboarding check requires this input on every lifecycle
+  # caller so manual runs preview by default. The read-only preview job below
+  # takes no apply input, so it has no effect until writes are enabled.
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply label changes (ignored while this caller is read-only)
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  reconcile:
+    if: github.repository == 'projectbluefin/hplip-printer-app'
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    # The shared onboarding check (projectbluefin/actions
+    # scripts/check-issue-onboarding.py) accepts only the released @v1 ref for
+    # this caller. Third-party actions stay SHA-pinned.
+    uses: projectbluefin/actions/.github/workflows/reusable-issue-lifecycle-preview.yml@v1

@@ -1,0 +1,21 @@
+{
+  "repository": "projectbluefin/hplip-printer-app",
+  "display_name": "HP printer app",
+  "mode": "verify-after-ship",
+  "comment_marker": "<!-- hplip-printer-app-issue-lifecycle:v1 -->",
+  "delivery": {
+    "type": "image"
+  },
+  "bug_fields": ["what happened?", "what did you expect?", "steps to reproduce", "image details"],
+  "main_ci_workflows": [".github/workflows/registry-actions.yml"],
+  "stages": {
+    "awaiting-release": {
+      "color": "fbca04",
+      "description": "The accepted fix is merged; delivery to the affected installation is pending."
+    },
+    "needs-verification": {
+      "color": "c2e0c6",
+      "description": "Verified delivery evidence is recorded; the reporter should test the fix."
+    }
+  }
+}
