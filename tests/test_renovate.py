@@ -16,6 +16,17 @@ class RenovateTests(unittest.TestCase):
         self.assertEqual(runner_rule["matchPackageNames"], ["ubuntu"])
         self.assertEqual(runner_rule["allowedVersions"], r"/^24\.04(?:-arm)?$/")
 
+    def test_issue_lifecycle_keeps_released_v1_ref(self):
+        # The shared onboarding check accepts only @v1 in issue-lifecycle.yml,
+        # so first-party digest pinning must not rewrite that file.
+        rules = json.loads((ROOT / "renovate.json").read_text())["packageRules"]
+        path = ".github/workflows/issue-lifecycle.yml"
+        rule = next(r for r in rules if r.get("matchFileNames") == [path])
+        self.assertEqual(rule["matchPackageNames"], ["projectbluefin/actions"])
+        self.assertIs(rule["enabled"], False)
+        self.assertIs(rules[-1], rule)
+        self.assertIn("reusable-issue-lifecycle-preview.yml@v1\n", (ROOT / path).read_text())
+
     def test_fsdk_containers_bump_is_automatic(self):
         config = json.loads((ROOT / "renovate.json").read_text())
         self.assertIn("custom.regex", config["enabledManagers"])
