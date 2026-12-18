@@ -13,7 +13,15 @@ on:
     types: [created]
   schedule:
     - cron: '37 * * * *'
+  # The shared onboarding check requires this input on every lifecycle
+  # caller so manual runs preview by default. The read-only preview job below
+  # takes no apply input, so it has no effect until writes are enabled.
   workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply label changes (ignored while this caller is read-only)
+        type: boolean
+        default: false
 
 permissions: {}
 
