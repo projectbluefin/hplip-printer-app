@@ -12,3 +12,5 @@ __pycache__/
 # Verified shared runtime parent, fetched by `just prepare-parent`
 runtime-parent/*
 !runtime-parent/.gitkeep
+junction-files/fsdk-containers/include/*
+!junction-files/fsdk-containers/include/.gitkeep
