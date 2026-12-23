@@ -323,12 +323,11 @@ version, local Net-SNMP pin, SHA-pinned GitHub Actions and the
 fsdk-containers junction (`elements/fsdk-containers.bst`, tracking `main`).
 Junction bumps automerge once required checks pass. The FSDK image labels
 (`io.projectbluefin.fsdk.version`/`.ref`) are derived from the pinned junction
-at publish time. A bare ref bump is complete unless fsdk-containers' own FSDK
-release changes: then update
-`junction-files/fsdk-containers/include/fsdk-version.yml` to the value its
-`just bst` wrapper generates, or the shared runtime layer's key will not
-resolve and `just prepare-parent` fails. fsdk-containers keeps that include
-gitignored, so it is staged into the junction here. Whatever lands on
+at publish time. A bare ref bump is always complete: `just bst` and `just sbom`
+regenerate the gitignored
+`junction-files/fsdk-containers/include/fsdk-version.yml` from the pinned
+commit (`scripts/stage-fsdk-version.sh`), matching fsdk-containers' own
+`just bst` wrapper, so the shared runtime layer's key resolves. Whatever lands on
 fsdk-containers `main` is therefore signed and tagged `stable` here after only
 the merge queue build and `just verify`, so that branch's protection is part of
 this image's supply chain.

@@ -13,6 +13,7 @@ bst *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "${HOME}/.cache/buildstream"
+    "{{ justfile_directory() }}/scripts/stage-fsdk-version.sh"
     podman run --rm \
         --privileged \
         --device /dev/fuse \
@@ -26,6 +27,7 @@ bst *ARGS:
 validate:
     tests/source-pins.sh
     tests/fsdk-pin.sh
+    tests/stage-fsdk-version.sh
     just bst show --deps all oci/hplip-printer-app.bst
     just check-entrypoint
 
@@ -158,6 +160,7 @@ sbom:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "${HOME}/.cache/buildstream" "${HOME}/.cache/pip"
+    "{{ justfile_directory() }}/scripts/stage-fsdk-version.sh"
     revision="$(git rev-parse HEAD)"
     podman run --rm \
         --privileged \
