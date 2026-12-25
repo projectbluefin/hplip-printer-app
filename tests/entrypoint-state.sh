@@ -52,7 +52,7 @@ slice() {
 setup="$work/setup.sh"
 slice '^state=/var/lib/hplip-printer-app$' '^export USB_QUIRK_DIR=' "$setup"
 readiness="$work/readiness.sh"
-slice '^dbus-daemon ' '^# Readiness is complete' "$readiness"
+slice '^rm -f /run/dbus/' '^# Readiness is complete' "$readiness"
 
 failures=0
 report() {
@@ -175,6 +175,8 @@ run_readiness() {
         : >"$started"
         dbus-daemon() {
             printf "dbus-daemon\n" >>"$started"
+            [ ! -e "$SANDBOX/run/dbus/system_bus_socket" ] ||
+                printf "leftover socket\n" >>"$started"
             sleep "$DBUS_DELAY"
             if [ "$DBUS_MODE" = ready ]; then
                 make_socket "$SANDBOX/run/dbus/system_bus_socket"
@@ -182,6 +184,8 @@ run_readiness() {
         }
         avahi-daemon() {
             printf "avahi-daemon\n" >>"$started"
+            [ ! -e "$SANDBOX/run/avahi-daemon/pid" ] ||
+                printf "leftover pid file\n" >>"$started"
             if [ "$AVAHI_MODE" = ready ]; then
                 printf "%s\n" "$$" >"$SANDBOX/run/avahi-daemon/pid"
             fi
@@ -213,6 +217,17 @@ if ! out="$(run_readiness both-ready ready ready)"; then
     report "both daemons ready: block failed"
 elif [ "$out" != $'dbus-daemon\navahi-daemon' ]; then
     report "both daemons ready: started '$out', want dbus-daemon then avahi-daemon"
+fi
+
+# A killed container keeps both files. Avahi can refuse to start on its old pid
+# file, so each daemon must find its own file gone.
+mkdir -p "$work/ready-leftovers/run/dbus" "$work/ready-leftovers/run/avahi-daemon"
+make_socket "$work/ready-leftovers/run/dbus/system_bus_socket"
+printf '%s\n' "$$" >"$work/ready-leftovers/run/avahi-daemon/pid"
+if ! out="$(run_readiness leftovers ready ready)"; then
+    report "files left by a killed run: block failed"
+elif [ "$out" != $'dbus-daemon\navahi-daemon' ]; then
+    report "files left by a killed run: got '$out', want both daemons and no leftovers"
 fi
 
 # A socket that appears after several polls must still be waited for.
