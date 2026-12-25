@@ -150,8 +150,12 @@ Debian source, and installs it into the volume. Neither the plugin nor its
 firmware is part of the image. Once the plugin is installed for the bundled
 HPLIP version, a background helper watches `/sys/bus/usb/devices` for newly
 connected HP USB printers and runs `hp-firmware` so models that lose their
-firmware at power-off can receive it without udev in the container. Keep the
-volume private to its numeric owner.
+firmware at power-off can receive it without udev in the container. A printer
+gets a new USB device number when it is switched back on, so a single
+`--device /dev/bus/usb/<bus>/<device>` stops matching it. For these models,
+mount the directory instead (`-v /dev/bus/usb:/dev/bus/usb`; rootful Podman
+also needs `--device-cgroup-rule='c 189:* rwm'`), and only into this one
+printer appliance. Keep the volume private to its numeric owner.
 
 An empty volume starts with the optional plugin not installed; an unreadable
 status file still produces an error log.
@@ -191,11 +195,13 @@ lpadmin -p <queue-name> -E -m everywhere \
 
 Network/USB discovery requires permissions and a reachable network; if an HP
 USB printer is assigned, pass **only** its `/dev/bus/usb` device with Podman's
-`--device` and grant the mapped user device access (for example via host udev
-group ownership plus `--group-add keep-groups`). Never assign the same device
-to another printer family's appliance. With `--network host`, give each
-appliance a different port and hostname, and give printers on different
-appliances distinct names, so DNS-SD advertisements do not collide.
+`--device` (or mount `-v /dev/bus/usb:/dev/bus/usb` only into this appliance
+for models that need firmware re-uploaded after power-off, as noted above) and
+grant the mapped user device access (for example via host udev group ownership
+plus `--group-add keep-groups`). Never assign the same device to another
+printer family's appliance. With `--network host`, give each appliance a
+different port and hostname, and give printers on different appliances distinct
+names, so DNS-SD advertisements do not collide.
 Physical device discovery, plugin firmware load and paper output remain
 unverified without supported hardware.
 
@@ -270,11 +276,13 @@ host, each container must be its own DNS-SD and USB owner:
 - **USB device ownership**: pass only the specific printer's node under
   `/dev/bus/usb` to the one appliance that owns that physical device (for
   example `--device /dev/bus/usb/<bus>/<device>` or a narrowly scoped
-  `--device-cgroup-rule`), and grant the container's numeric user (65532)
-  access via host udev group ownership plus `--group-add keep-groups`.
-  Never mount the same USB device, or the whole `/dev/bus/usb` tree
-  read-write, into more than one printer family's appliance, since either
-  could then claim and reset a device the other is using.
+  `--device-cgroup-rule`, or `-v /dev/bus/usb:/dev/bus/usb` only into this
+  appliance for HP models that lose firmware at power-off), and grant the
+  container's numeric user (65532) access via host udev group ownership plus
+  `--group-add keep-groups`. Never mount the same USB device, or the whole
+  `/dev/bus/usb` tree read-write, into more than one printer family's
+  appliance, since either could then claim and reset a device the other is
+  using.
 - `tests/coexistence.sh` (run via `just verify`) starts two instances of
   this image with distinct ports, hostnames and state volumes and checks
   that they answer independently, advertise under different hostnames, and

@@ -195,7 +195,7 @@ run_hp_firmware() {
   wait "$active_child_pid" || status=$?
   active_child_pid=
   if (( status != 0 )); then
-    log "hp-firmware failed for USB device ${bus_dev} (exit ${status})"
+    log "hp-firmware failed for USB device ${bus_dev} (exit ${status}); this is expected if the printer does not need a firmware upload"
   fi
   return 0
 }

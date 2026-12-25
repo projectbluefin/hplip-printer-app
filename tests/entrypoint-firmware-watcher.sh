@@ -313,7 +313,7 @@ if ! kill -0 "$watcher_pid" 2>/dev/null; then
     report "failed upload: watcher exited after hp-firmware failed"
 elif [ "$(wc -l <"$calls")" -ne 1 ]; then
     report "failed upload: retried the same failing device $(wc -l <"$calls") times"
-elif ! grep -q 'hp-firmware failed for USB device 001:004 (exit 1)' "$case_dir/stderr.log"; then
+elif ! grep -q 'hp-firmware failed for USB device 001:004 (exit 1); this is expected if the printer does not need a firmware upload' "$case_dir/stderr.log"; then
     report "failed upload: failure was not logged to stderr: $(cat "$case_dir/stderr.log")"
 elif ! grep -q 'simulated USB upload error' "$case_dir/stderr.log"; then
     report "failed upload: hp-firmware stderr was not forwarded: $(cat "$case_dir/stderr.log")"
