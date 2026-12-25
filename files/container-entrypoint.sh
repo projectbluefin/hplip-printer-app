@@ -107,9 +107,15 @@ export USB_QUIRK_DIR="$state"
 source /usr/libexec/printer-app/entrypoint-common.sh
 
 children=()
+firmware_watcher_pid=
 stop_children() {
   local index pid
   declare -F printer_app_stop_countme >/dev/null && printer_app_stop_countme
+  if [[ -n "${firmware_watcher_pid:-}" ]]; then
+    kill -TERM "$firmware_watcher_pid" 2>/dev/null || true
+    wait "$firmware_watcher_pid" 2>/dev/null || true
+    firmware_watcher_pid=
+  fi
   for ((index = ${#children[@]} - 1; index >= 0; index--)); do
     pid="${children[index]}"
     kill -TERM "$pid" 2>/dev/null || true
@@ -174,6 +180,11 @@ fi
 hplip-printer-app -o "server-port=$port" -o "log-file=$state/hplip-printer-app.log" "${extra_opts[@]}" server &
 children+=("$!")
 declare -F printer_app_start_countme >/dev/null && printer_app_start_countme "$state" hplip-printer-app
+firmware_watcher="${HPLIP_FIRMWARE_WATCHER:-/usr/libexec/hplip-printer-app/usb-firmware-watcher}"
+if [[ -x "$firmware_watcher" ]]; then
+  "$firmware_watcher" "$state" &
+  firmware_watcher_pid="$!"
+fi
 
 if wait -n "${children[@]}"; then
   status=1

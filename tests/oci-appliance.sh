@@ -42,11 +42,14 @@ wait_for_http() {
 podman run --rm --entrypoint /usr/bin/bash "$image" -c '
   set -euo pipefail
   for bin in /usr/bin/hplip-printer-app /usr/bin/gs /usr/bin/gpg \
-    /usr/bin/hp-probe /usr/lib/cups/backend/hp /usr/lib/cups/backend/HP \
+    /usr/bin/hp-probe /usr/bin/hp-firmware \
+    /usr/libexec/hplip-printer-app/usb-firmware-watcher \
+    /usr/lib/cups/backend/hp /usr/lib/cups/backend/HP \
     /usr/lib/cups/backend/socket /usr/lib/cups/filter/hpcups \
     /usr/lib/cups/filter/hpps; do
     test -x "$bin"
   done
+  PYTHONPATH=/usr/share/hplip /usr/bin/hp-firmware -h >/dev/null
   for bin in /usr/bin/hplip-printer-app /usr/lib/cups/backend/hp \
     /usr/lib/cups/filter/hpcups /usr/lib/cups/filter/hpps; do
     [[ "$(ldd "$bin")" != *"not found"* ]]
