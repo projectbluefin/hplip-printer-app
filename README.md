@@ -155,7 +155,10 @@ gets a new USB device number when it is switched back on, so a single
 `--device /dev/bus/usb/<bus>/<device>` stops matching it. For these models,
 mount the directory instead (`-v /dev/bus/usb:/dev/bus/usb`; rootful Podman
 also needs `--device-cgroup-rule='c 189:* rwm'`), and only into this one
-printer appliance. Keep the volume private to its numeric owner.
+printer appliance. On hosts with SELinux enforcing (such as Fedora or
+Bluefin), containers cannot use mounted device nodes by default; allow it with
+`sudo setsebool -P container_use_devices 1`, which applies to every container
+on the host. Keep the volume private to its numeric owner.
 
 An empty volume starts with the optional plugin not installed; an unreadable
 status file still produces an error log.
