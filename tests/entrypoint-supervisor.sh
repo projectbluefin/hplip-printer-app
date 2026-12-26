@@ -331,6 +331,103 @@ else
     printf 'ok: the countme start hook runs once after the server, with the state directory and app name\n'
 fi
 
+# --- the USB firmware watcher is launched outside children and stopped first --
+#
+# The watcher is a non-critical helper: it must be started with the state
+# directory without being added to children[] (so its exit never stops the
+# print server), and stop_children() must stop and reap it before the daemons.
+
+watcher_calls="$work/watcher.calls"
+: >"$watcher_calls"
+watcher_stub="$work/watcher-stub.sh"
+cat >"$watcher_stub" <<'WATCHER'
+#!/usr/bin/env bash
+printf '%s\n' "$1" >>"$WATCHER_CALLS"
+trap 'printf "watcher-stopped\n" >>"$WATCHER_CALLS"; exit 0' TERM
+while :; do
+    sleep 0.05
+done
+WATCHER
+chmod +x "$watcher_stub"
+
+watcher_status=0
+watcher_children_count="$(
+    WATCHER_CALLS="$watcher_calls" HPLIP_FIRMWARE_WATCHER="$watcher_stub" \
+    timeout 30 bash -euo pipefail -c '
+port=8000
+state=/state-dir
+extra_opts=()
+. "$1"
+hplip-printer-app() { exec sleep 30; }
+. "$2"
+for _ in $(seq 1 40); do
+    [ -s "$WATCHER_CALLS" ] && break
+    sleep 0.05
+done
+printf "%s %s\n" "${#children[@]}" "${firmware_watcher_pid:+set}"
+stop_children
+trap - EXIT
+' watcher "$supervisor" "$launch"
+)" || watcher_status=$?
+watcher_log="$(tr '\n' ' ' <"$watcher_calls" | sed 's/ *$//')"
+if [ "$watcher_status" != 0 ]; then
+    report "firmware watcher launch/stop exits $watcher_status, expected 0"
+elif [ "$watcher_children_count" != '1 set' ]; then
+    report "firmware watcher supervision state: '${watcher_children_count:-none}', expected '1 set'"
+elif [ "$watcher_log" != '/state-dir watcher-stopped' ]; then
+    report "firmware watcher log: '${watcher_log:-none}', expected '/state-dir watcher-stopped'"
+else
+    printf 'ok: the USB firmware watcher starts with state, stays out of children, and stops cleanly\n'
+fi
+
+# stop_children() must stop the firmware watcher before the critical daemons
+# and tolerate a watcher that already exited.
+run_sync stop-watcher-order 2 '
+kill() {
+    if [ "${1:-}" = "-TERM" ] && [ "${2:-}" = "${firmware_watcher_pid:-}" ]; then
+        printf "watcher\n" >>"$order"
+    fi
+    local index
+    if [ "${1:-}" = "-TERM" ]; then
+        for index in "${!children[@]}"; do
+            if [ "${children[index]}" = "${2:-}" ]; then
+                printf "child%s\n" "$((index + 1))" >>"$order"
+            fi
+        done
+    fi
+    builtin kill "$@"
+}
+'"$child"' watcher "$log" "$ready" &
+firmware_watcher_pid=$!
+await_ready 3
+stop_children
+trap - EXIT
+'
+if [ "$run_status" != 0 ]; then
+    report "stop_children with firmware watcher exits $run_status, expected 0"
+elif [ "$(signal_order)" != 'watcher child2 child1' ]; then
+    report "stop_children with firmware watcher ran '$(signal_order)', expected 'watcher child2 child1'"
+elif [ "$(stopped_children)" != 'child1 child2 watcher' ]; then
+    report "stop_children with firmware watcher stopped '$(stopped_children)', expected 'child1 child2 watcher'"
+else
+    printf 'ok: stop_children stops the firmware watcher before the daemons\n'
+fi
+
+run_sync stop-dead-watcher 1 '
+bash -c "exit 1" &
+firmware_watcher_pid=$!
+wait "$firmware_watcher_pid" 2>/dev/null || true
+stop_children
+trap - EXIT
+'
+if [ "$run_status" != 0 ]; then
+    report "stop_children with an already-exited firmware watcher exits $run_status, expected 0"
+elif [ "$(stopped_children)" != 'child1' ]; then
+    report "stop_children with an already-exited firmware watcher stopped '$(stopped_children)', expected 'child1'"
+else
+    printf 'ok: stop_children tolerates a firmware watcher that already exited\n'
+fi
+
 # --- SIGTERM and SIGINT exit 143 with the children stopped exactly once ------
 #
 # 143 is 128+SIGTERM, which podman stop and Kubernetes read as "stopped on
