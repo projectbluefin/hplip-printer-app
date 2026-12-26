@@ -195,7 +195,9 @@ if ! wait_for_lines "$calls" 3; then
     report "filtering/hotplug: expected 3 total calls, got $(wc -l <"$calls"): $(cat "$calls")"
 else
     sleep 0.2
-    got="$(cat "$calls")"
+    # The watcher may poll between the two printers created above and upload
+    # them in either order, so compare the set of calls.
+    got="$(LC_ALL=C sort "$calls")"
     want=$'-n -s 001:004\n-n -s 002:012\n-n -s 008:009'
     if [ "$got" != "$want" ]; then
         report "filtering/hotplug: expected [$want], got [$got]"
