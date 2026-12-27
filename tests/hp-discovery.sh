@@ -258,6 +258,18 @@ check "device URI uses the host name without ZeroConf" \
 check "missing ZeroConf resolver is warned about" \
     "WARNING: \"avahi-resolve-address\" not found, URIs will use IP address instead of ZeroConf name" "$stderr"
 
+echo "# A failed host name lookup keeps the IP address in the device URI"
+# "host" prints these messages on stdout and exits with status 1
+for message in \
+    'Host 5.1.168.192.in-addr.arpa. not found: 3(NXDOMAIN)' \
+    ';; connection timed out; no servers could be reached'; do
+    printf '#!/bin/sh\nprintf "%%s\\n" "%s"\nexit 1\n' "$message" > "$bin/host"
+    run -
+    check "failed lookup keeps the IP address ($message)" \
+	'network hp:/net/OfficeJet_Pro_8600?ip=192.168.1.5 "OfficeJet Pro 8600" "OfficeJet Pro 8600 Network printer1 HPLIP" "MFG:OfficeJet;MDL:OfficeJet Pro 8600;" ""' \
+	"$stdout"
+done
+
 echo "# A multi-port device keeps its device URI"
 cat "$tmp/header" "$tmp/multiport" > "$tmp/out"
 write_probe "$tmp/out" "$tmp/resolvers"

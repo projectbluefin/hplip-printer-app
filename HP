@@ -132,6 +132,12 @@ hp-probe -bnet -o5 | while IFS= read -r line || [ -n "$line" ]; do
 	    # Fall back to the host name, if there is no ZeroConf name
 	    if command -v host >/dev/null 2>&1; then
 		hostname=$(host "$ip" 2>/dev/null | head -1)
+		# "host" prints its errors on stdout, too, for example
+		# "Host <name> not found: 3(NXDOMAIN)"
+		case "$hostname" in
+		    *" domain name pointer "*) ;;
+		    *) hostname= ;;
+		esac
 		trim "$hostname"
 		hostname=${trimmed##*[[:space:]]}
 		hostname=${hostname%.}
