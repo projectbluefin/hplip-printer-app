@@ -157,6 +157,9 @@ check-slim-paths:
     [ "${bad}" -eq 0 ]
     echo "OK: no forbidden slim paths in ${IMAGE}"
 
+# The commit pins only buildstream-sbom itself. --no-build-isolation and
+# --no-deps make pip use the packages already in the pinned bst2 image,
+# instead of downloading the newest helper packages into the publish job.
 sbom:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -175,7 +178,7 @@ sbom:
         -e REVISION="$revision" \
         "{{ bst2_image }}" \
         bash -c '
-            pip install --quiet git+https://gitlab.com/BuildStream/buildstream-sbom.git@0706fec3bedf6f73bd9d2fed32c2aed585feef8d
+            pip install --quiet --no-build-isolation --no-deps git+https://gitlab.com/BuildStream/buildstream-sbom.git@0706fec3bedf6f73bd9d2fed32c2aed585feef8d
             buildstream-sbom oci/hplip-printer-app.bst \
                 --spdx-name hplip-printer-app \
                 --spdx-namespace "https://github.com/projectbluefin/hplip-printer-app/sbom/${REVISION}" \
