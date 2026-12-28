@@ -139,6 +139,27 @@ for _ in $(seq 1 120); do
 done
 [[ "$jobs" == *completed* ]]
 podman exec "$name" /usr/bin/bash -c 'printf "# saved by user\n" > /var/lib/hplip-printer-app/cups/snmp.conf'
+
+# A killed container keeps its D-Bus socket and Avahi PID file, and must still
+# start again. PID 1 always exists, so recording it makes Avahi refuse to start
+# every time the old file is left in place, not only when the PIDs repeat.
+podman exec "$name" /usr/bin/bash -c '
+  set -e
+  test -S /run/dbus/system_bus_socket
+  test -s /run/avahi-daemon/pid
+  printf "1\n" > /run/avahi-daemon/pid
+'
+podman kill --signal KILL "$name" >/dev/null
+kill_status="$(podman wait "$name")"
+if [[ "$kill_status" -ne 137 ]]; then
+  printf 'FAIL: killed container ended with status %s, expected 137\n' "$kill_status" >&2
+  exit 1
+fi
+# Without the old files the restart below would prove nothing.
+podman cp "$name:/run/avahi-daemon/pid" - >/dev/null
+podman start "$name" >/dev/null
+wait_for_http "$port"
+
 podman stop --time 15 "$name" >/dev/null
 [[ "$(podman inspect "$name" --format '{{.State.ExitCode}}')" == 143 ]]
 podman rm "$name" >/dev/null
