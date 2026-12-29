@@ -1324,10 +1324,13 @@ hplip_web_plugin(
 	  status = download_status;
 	}
       }
+      // Without a download there is nothing to install, and the status
+      // already holds the reason why it failed.
       if (plugin_locked &&
-	  (plugin_status == HPLIP_PLUGIN_OUTDATED ||
-	   !strcmp(action, "install-plugin-yes") ||
-	   !strcmp(action, "license-accepted")))
+	  (!strcmp(action, "license-accepted") ||
+	   (plugin_dir &&
+	    (plugin_status == HPLIP_PLUGIN_OUTDATED ||
+	     !strcmp(action, "install-plugin-yes")))))
       {
 	// Install the plugin
 	// If failed, get back to plugin status page
