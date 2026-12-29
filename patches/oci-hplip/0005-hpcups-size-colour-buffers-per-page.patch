@@ -1,0 +1,100 @@
+diff --git a/prnt/hpcups/HPCupsFilter.cpp b/prnt/hpcups/HPCupsFilter.cpp
+index b037c2f..b39ac80 100644
+--- a/prnt/hpcups/HPCupsFilter.cpp
++++ b/prnt/hpcups/HPCupsFilter.cpp
+@@ -41,6 +41,7 @@
+ #include <sys/utsname.h>
+ #include <time.h>
+ #include <ctype.h>
++#include <new>
+ #include "utils.h"
+ 
+ #define HP_FILE_VERSION_STR    "03.09.08.0"
+@@ -706,6 +707,9 @@ int HPCupsFilter::processRasterData(cups_raster_t *cups_raster)
+     BYTE                   *kRaster = NULL;
+     BYTE                   *rgbRaster = NULL;
+     int                    current_page_number = 0;
++    BYTE                   *ownedK = NULL;       // heap colour buffers, grown per page
++    BYTE                   *ownedRgb = NULL;
++    size_t                 rasterCapacity = 0;   // pixels the colour buffers can hold
+     cups_page_header2_t    cups_header;
+     DRIVER_ERROR           err;
+     int                    ret_status = 0;
+@@ -757,26 +761,40 @@ int HPCupsFilter::processRasterData(cups_raster_t *cups_raster)
+                 }
+             }
+ 
+-            if (cups_header.cupsColorSpace == CUPS_CSPACE_RGBW) {
+-                // Reject crafted widths before sizing allocations (CWE-122 / CWE-190)
+-                if (cups_header.cupsWidth == 0 || cups_header.cupsWidth > MAX_SANE_RASTER_WIDTH) {
+-                    dbglog("DEBUG: rejecting job, invalid cupsWidth=%u\n", cups_header.cupsWidth);
+-                    return JOB_CANCELED;
+-                }
+-                size_t width = (size_t) cups_header.cupsWidth;
+-                rgbRaster = new BYTE[width * 3];
+-                if (rgbRaster == NULL) {
+-                    return ALLOCMEM_ERROR;
+-                }
+-                kRaster = new BYTE[width];
+-                if (kRaster == NULL) {
+-                    delete [] rgbRaster;
+-                    return ALLOCMEM_ERROR;
++        } // end of if(current_page_number == 1)
++
++        if (cups_header.cupsColorSpace == CUPS_CSPACE_RGBW) {
++            // Validate and size the colour buffers for every page: a later page
++            // may be wider than the first (CWE-122 / CWE-190).
++            if (cups_header.cupsWidth == 0 || cups_header.cupsWidth > MAX_SANE_RASTER_WIDTH) {
++                dbglog("DEBUG: rejecting job, invalid cupsWidth=%u\n", cups_header.cupsWidth);
++                ret_status = JOB_CANCELED;
++                break;
++            }
++            size_t width = (size_t) cups_header.cupsWidth;
++            if (ownedRgb == NULL || width > rasterCapacity) {
++                delete [] ownedK;
++                delete [] ownedRgb;
++                ownedK = NULL;
++                ownedRgb = NULL;
++                rasterCapacity = 0;
++                ownedRgb = new (std::nothrow) BYTE[width * 3];
++                ownedK = new (std::nothrow) BYTE[width];
++                if (ownedRgb == NULL || ownedK == NULL) {
++                    delete [] ownedK;
++                    delete [] ownedRgb;
++                    ownedK = NULL;
++                    ownedRgb = NULL;
++                    ret_status = ALLOCMEM_ERROR;
++                    break;
+                 }
+-                memset (kRaster, 0, width);
+-                memset (rgbRaster, 0xFF, width * 3);
++                rasterCapacity = width;
+             }
+-        } // end of if(current_page_number == 1)
++            kRaster = ownedK;
++            rgbRaster = ownedRgb;
++            memset (kRaster, 0, rasterCapacity);
++            memset (rgbRaster, 0xFF, rasterCapacity * 3);
++        }
+ 
+         if (cups_header.cupsColorSpace == CUPS_CSPACE_K) {
+             kRaster = m_pPrinterBuffer;
+@@ -892,12 +910,12 @@ int HPCupsFilter::processRasterData(cups_raster_t *cups_raster)
+     }  // while() loop end
+ 
+     //! Remove the old processing band data...
+-    if (cups_header.cupsColorSpace == CUPS_CSPACE_RGBW) {
+-        delete [] kRaster;
+-        delete [] rgbRaster;
+-        kRaster = NULL;
+-        rgbRaster = NULL;
+-    }
++    delete [] ownedK;
++    delete [] ownedRgb;
++    ownedK = NULL;
++    ownedRgb = NULL;
++    kRaster = NULL;
++    rgbRaster = NULL;
+ 
+    #ifndef DISABLE_IMAGEPROCESSOR
+ 	   if(strncmp(m_JA.printer_platform, "ljzjstream",10) == 0)
