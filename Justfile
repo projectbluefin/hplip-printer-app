@@ -28,6 +28,11 @@ validate:
     tests/source-pins.sh
     tests/fsdk-pin.sh
     tests/stage-fsdk-version.sh
+    # Also run by path-filtered workflows, which skip the merge queue and publish.
+    sh tests/hp-discovery.sh
+    sh tests/hp-plugin-state.sh
+    tests/run-plugin-arch-tests.sh
+    tests/run-download-policy-tests.sh
     just bst show --deps all oci/hplip-printer-app.bst
     just check-entrypoint
 
@@ -53,6 +58,7 @@ check-entrypoint:
     python3 tests/test_entrypoint_common.py
     python3 tests/test_makefile_testpage.py
     python3 tests/test-plugin-page.py
+    python3 tests/test_validate_wiring.py
     bash tests/runtime-parent.sh
     bash tests/prepare-parent.sh
     bash tests/sbom-retry.sh
