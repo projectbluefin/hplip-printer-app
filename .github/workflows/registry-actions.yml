@@ -261,6 +261,24 @@ jobs:
             done
             return 1
           }
+          # GHCR can also answer "blob unknown" for a layer it has just received,
+          # and then refuses the manifest (#246). Pushing the same digest again
+          # is safe. Retry only that answer; every other error fails at once.
+          push_layout() {
+            local attempt errors
+            errors="$(mktemp)"
+            for attempt in 1 2 3 4; do
+              if skopeo copy --preserve-digests --authfile "$authfile" "$@" 2> "$errors"; then
+                return 0
+              fi
+              cat "$errors" >&2
+              grep -qi 'blob unknown' "$errors" || return 1
+              if [[ "$attempt" -lt 4 ]]; then
+                sleep $((attempt * 5))
+              fi
+            done
+            return 1
+          }
           sources=()
           for arch in x86_64 aarch64; do
             platform="$([[ "$arch" == x86_64 ]] && echo amd64 || echo arm64)"
@@ -272,7 +290,7 @@ jobs:
             digest="$(jq -r '.manifests[0].digest' <<< "$layout")"
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
             # Push the layout as built so layer 0 keeps the shared digest.
-            skopeo copy --preserve-digests --authfile "$authfile" "oci:layout-${arch}:build" "docker://${image}@${digest}"
+            push_layout "oci:layout-${arch}:build" "docker://${image}@${digest}"
             source="${image}@${digest}"
             [[ "$(inspect_after_push --no-tags "docker://${source}" | jq -r .Architecture)" == "$platform" ]]
             inspect_after_push --config "docker://${source}" | jq -e \

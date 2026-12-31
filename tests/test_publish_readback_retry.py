@@ -1,4 +1,4 @@
-"""Retry the registry read-back only while GHCR does not know a new manifest yet."""
+"""Retry the registry push and read-back only while GHCR does not know a new upload yet."""
 
 import os
 import stat
@@ -20,10 +20,10 @@ def publish_script():
 
 
 class PublishReadbackRetryTests(unittest.TestCase):
-    def run_helper(self, failures, message):
+    def run_helper(self, failures, message, name="inspect_after_push", args="--raw docker://example"):
         script = publish_script()
-        self.assertIn("inspect_after_push() {", script)
-        helper = script[script.index("inspect_after_push() {"):]
+        self.assertIn(f"{name}() {{", script)
+        helper = script[script.index(f"{name}() {{"):]
         helper = helper[:helper.index("\n}\n") + 3]
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
@@ -37,7 +37,7 @@ class PublishReadbackRetryTests(unittest.TestCase):
                 """))
             fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
             result = subprocess.run(
-                ["bash", "-c", f"set -euo pipefail\nsleep() {{ :; }}\nauthfile=auth.json\n{helper}\ninspect_after_push --raw docker://example"],
+                ["bash", "-c", f"set -euo pipefail\nsleep() {{ :; }}\nauthfile=auth.json\n{helper}\n{name} {args}"],
                 env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "DIR": str(tmp),
                      "FAILURES": str(failures), "MESSAGE": message},
                 capture_output=True, text=True, check=False)
@@ -60,6 +60,27 @@ class PublishReadbackRetryTests(unittest.TestCase):
         after_push = publish_script().split("sources=()", 1)[1]
         self.assertEqual(after_push.count("inspect_after_push "), 3)
         self.assertNotIn("skopeo inspect", after_push)
+
+    def run_push(self, failures, message):
+        return self.run_helper(failures, message, "push_layout", "oci:layout:build docker://example")
+
+    def test_blob_unknown_push_is_retried(self):
+        result, calls = self.run_push(2, "uploading manifest: blob unknown to registry")
+        self.assertEqual((result.returncode, calls), (0, 3), result.stderr)
+
+    def test_lasting_blob_unknown_push_fails_after_four_attempts(self):
+        result, calls = self.run_push(99, "uploading manifest: blob unknown to registry")
+        self.assertEqual((result.returncode, calls), (1, 4))
+        self.assertIn("blob unknown", result.stderr)
+
+    def test_any_other_push_error_fails_at_once(self):
+        result, calls = self.run_push(99, "unauthorized: authentication required")
+        self.assertEqual((result.returncode, calls), (1, 1))
+
+    def test_the_image_push_uses_the_helper(self):
+        after_helpers = publish_script().split("sources=()", 1)[1]
+        self.assertEqual(after_helpers.count("push_layout "), 1)
+        self.assertNotIn("skopeo copy", after_helpers)
 
 
 if __name__ == "__main__":
