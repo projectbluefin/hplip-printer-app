@@ -676,6 +676,124 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# A rename or a registration which fails. The transaction must stop right
+# there and report the failure: carrying on would delete the preserved
+# plugin although the new one is not in place, or register a version which
+# is not the one that is loaded. "mv" is replaced for these cases, so that
+# they also run as root, for whom no directory is read-only.
+
+real_mv=$(command -v mv)
+original_path=$PATH
+
+# replace_mv <destination> <command> - run <command> instead of the rename
+#     to <destination>, every other rename is performed
+replace_mv()
+{
+    mkdir -p "$work/bin"
+    {
+        printf '#!/bin/sh\n'
+        printf 'for destination; do :; done\n'
+        # shellcheck disable=SC2016
+        printf 'if [ "$destination" = "%s" ]; then\n' "$1"
+        printf '    %s\n' "$2"
+        printf 'fi\n'
+        printf 'exec "%s" "$@"\n' "$real_mv"
+    } > "$work/bin/mv"
+    chmod 755 "$work/bin/mv"
+    PATH=$work/bin:$original_path
+}
+
+# restore_mv - undo replace_mv
+restore_mv()
+{
+    PATH=$original_path
+}
+
+echo "# An installed plugin which cannot be preserved is not replaced"
+upgrade_ready
+replace_mv "$root/plugin_old" "exit 1"
+run install "$root" "$state" 3.23.12
+restore_mv
+check "install fails when the plugin cannot be preserved" 1 "$status"
+check "the installed plugin is untouched" old "$(marker_of "$root/plugin")"
+state_after 1 3.23.8 "after a failed preservation"
+# The Printer Application removes the staging directory after a failure
+rm -rf "$root/plugin_tmp"
+run recover "$root" "$state"
+check "recover succeeds" 0 "$status"
+check "the installed plugin is still active" old "$(marker_of "$root/plugin")"
+state_after 1 3.23.8 "after recovering a failed preservation"
+
+echo "# A new plugin which cannot be moved into place keeps the previous one"
+upgrade_ready
+replace_mv "$root/plugin" "exit 1"
+run install "$root" "$state" 3.23.12
+restore_mv
+check "install fails when the new plugin cannot be moved" 1 "$status"
+check "the previous plugin is kept" old "$(marker_of "$root/plugin_old")"
+state_after 1 3.23.8 "after a failed swap"
+rm -rf "$root/plugin_tmp"
+run recover "$root" "$state"
+check "recover succeeds" 0 "$status"
+check "the previous plugin is active again" old "$(marker_of "$root/plugin")"
+state_after 1 3.23.8 "after recovering a failed swap"
+
+echo "# An installation which had to be rolled back is reported as failed"
+upgrade_ready
+replace_mv "$root/plugin_old" "rm -rf \"$root/plugin_tmp\""
+run install "$root" "$state" 3.23.12
+restore_mv
+check "install fails when it was rolled back" 1 "$status"
+check "the previous plugin is active again" old "$(marker_of "$root/plugin")"
+check "the journal is removed" no "$(present "$root/.plugin-txn")"
+state_after 1 3.23.8 "after an installation which was rolled back"
+
+echo "# A rollback which cannot put the plugin back is tried again"
+upgrade_ready
+run begin "$root" "$state" install 3.23.12
+run step "$root" "$state"
+rm -rf "$root/plugin_tmp"
+replace_mv "$root/plugin" "exit 1"
+run recover "$root" "$state"
+restore_mv
+check "the preserved plugin is kept" old "$(marker_of "$root/plugin_old")"
+check "the journal is kept for the next recovery" yes "$(present "$root/.plugin-txn")"
+run recover "$root" "$state"
+check "recover succeeds" 0 "$status"
+check "the previous plugin is active again" old "$(marker_of "$root/plugin")"
+state_after 1 3.23.8 "after a rollback which was tried again"
+
+echo "# An installation which cannot be registered is completed later"
+upgrade_ready
+replace_mv "$state/hplip.state" "exit 1"
+run install "$root" "$state" 3.23.12
+restore_mv
+check "install fails when the plugin cannot be registered" 1 "$status"
+check "the previous plugin is kept until the registration" \
+    old "$(marker_of "$root/plugin_old")"
+check "no temporary state file is left behind" \
+    "" "$(find "$state" -name 'hplip.state.tmp.*' -print)"
+run recover "$root" "$state"
+check "recover succeeds" 0 "$status"
+check "the new plugin is active" new "$(marker_of "$root/plugin")"
+state_after 1 3.23.12 "after recovering a failed registration"
+
+echo "# A removal which cannot be registered is completed later"
+start_case
+make_plugin "$root" plugin old
+write_state_file "$state" 1 1 3.23.8
+replace_mv "$state/hplip.state" "exit 1"
+run remove "$root" "$state"
+restore_mv
+check "remove fails when it cannot be registered" 1 "$status"
+check "the plugin is kept until the registration" \
+    old "$(marker_of "$root/plugin_old")"
+run recover "$root" "$state"
+check "recover succeeds" 0 "$status"
+check "the plugin is removed" no "$(present "$root/plugin")"
+state_after 0 "" "after recovering a failed removal"
+
+# ---------------------------------------------------------------------------
 
 echo "#"
 if [ "$failures" -eq 0 ]; then
