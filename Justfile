@@ -55,6 +55,7 @@ check-entrypoint:
     python3 tests/test_python_install_pins.py
     python3 tests/test_publish_attestation.py
     python3 tests/test_publish_readback_retry.py
+    python3 tests/test_publish_stable_guard.py
     python3 tests/test_entrypoint_common.py
     python3 tests/test_makefile_testpage.py
     python3 tests/test_bst_cache_prune.py
