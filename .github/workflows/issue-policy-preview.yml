@@ -29,7 +29,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: projectbluefin/actions/.github/workflows/reusable-issue-policy-preview.yml@284143fc21df1df686ec08a113402cafc8bc047a # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-issue-policy-preview.yml@9321aa123564f5784421d50c1943f800c6068383 # v1
     with:
       caller-ref: ${{ inputs['caller-ref'] || github.event.pull_request.head.sha || github.sha }}
       issue: ${{ inputs.issue || '' }}
