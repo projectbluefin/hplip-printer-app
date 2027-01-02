@@ -37,7 +37,7 @@ validate:
     just check-entrypoint
 
 # Entrypoint checks that need no image build.
-# Needs PyYAML for tests/test_python_install_pins.py: pip install -r .github/requirements-ci.txt
+# Needs PyYAML for the workflow tests: pip install -r .github/requirements-ci.txt
 check-entrypoint:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -53,6 +53,7 @@ check-entrypoint:
     done
     python3 -m unittest discover -s tests -p 'test_renovate.py'
     python3 tests/test_python_install_pins.py
+    python3 tests/test_cosign_version.py
     python3 tests/test_publish_attestation.py
     python3 tests/test_publish_readback_retry.py
     python3 tests/test_publish_stable_guard.py
