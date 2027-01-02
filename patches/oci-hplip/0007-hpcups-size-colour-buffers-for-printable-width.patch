@@ -1,0 +1,74 @@
+diff --git a/prnt/hpcups/HPCupsFilter.cpp b/prnt/hpcups/HPCupsFilter.cpp
+index 1c244be..0a9741a 100644
+--- a/prnt/hpcups/HPCupsFilter.cpp
++++ b/prnt/hpcups/HPCupsFilter.cpp
+@@ -483,9 +483,13 @@ DRIVER_ERROR HPCupsFilter::startPage (cups_page_header2_t *cups_header)
+         }   
+     }
+     else {
++        if (cups_header->cupsWidth == 0 || cups_header->cupsWidth > MAX_SANE_RASTER_WIDTH) {
++            dbglog("DEBUG: rejecting job, invalid cupsWidth=%u\n", cups_header->cupsWidth);
++            return JOB_CANCELED;
++        }
+         m_JA.media_attributes.physical_width   = (cups_header->PageSize[0] * horz_res) / 72;
+         m_JA.media_attributes.physical_height  = (cups_header->PageSize[1] * vert_res) / 72;
+-        m_JA.media_attributes.printable_width  = cups_header->cupsWidth;
++        m_JA.media_attributes.printable_width  = static_cast<int>(cups_header->cupsWidth);
+         m_JA.media_attributes.printable_height = cups_header->cupsHeight;
+     }
+ 
+@@ -701,7 +705,7 @@ int HPCupsFilter::StartPrintJob(int  argc, char *argv[])
+ bool HPCupsFilter::isBlankRaster(BYTE *input_raster, cups_page_header2_t *header)
+ {
+     int length_in_bytes = (int)header->cupsBytesPerLine;
+-    if (input_raster == NULL) {
++    if (input_raster == NULL || length_in_bytes <= 0) {
+         return true;
+     }
+ 
+@@ -760,6 +764,12 @@ int HPCupsFilter::processRasterData(cups_raster_t *cups_raster)
+        #endif
+         current_page_number++;
+ 
++        if (cups_header.cupsWidth == 0 || cups_header.cupsWidth > MAX_SANE_RASTER_WIDTH) {
++            dbglog("DEBUG: rejecting job, invalid cupsWidth=%u\n", cups_header.cupsWidth);
++            ret_status = JOB_CANCELED;
++            break;
++        }
++
+         allocPrinterBuffer(&cups_header);
+ 
+         if (current_page_number == 1) {
+@@ -815,6 +825,16 @@ int HPCupsFilter::processRasterData(cups_raster_t *cups_raster)
+                 break;
+             }
+             size_t width = (size_t) cups_header.cupsWidth;
++            // SendRasters reads page 1's printable_width on every page.
++            int job_width = m_JA.media_attributes.printable_width;
++            if (job_width <= 0 || (unsigned int) job_width > MAX_SANE_RASTER_WIDTH) {
++                dbglog("DEBUG: rejecting job, invalid printable_width=%d\n", job_width);
++                ret_status = JOB_CANCELED;
++                break;
++            }
++            if ((size_t) job_width > width) {
++                width = (size_t) job_width;
++            }
+             if (ownedRgb == NULL || width > rasterCapacity) {
+                 delete [] ownedK;
+                 delete [] ownedRgb;
+@@ -839,6 +859,15 @@ int HPCupsFilter::processRasterData(cups_raster_t *cups_raster)
+             memset (rgbRaster, 0xFF, rasterCapacity * 3);
+         }
+ 
++        if (m_pPrinterBuffer != NULL) {
++            // Clear the row buffer before each page so narrower later pages do
++            // not expose uninitialised bytes or stale pixels from an earlier
++            // page when SendRasters reads page 1's printable_width.
++            memset (m_pPrinterBuffer,
++                    (cups_header.cupsColorSpace == CUPS_CSPACE_K) ? 0 : 0xFF,
++                    m_uPrinterBufferSize);
++        }
++
+         if (cups_header.cupsColorSpace == CUPS_CSPACE_K) {
+             kRaster = m_pPrinterBuffer;
+             rgbRaster = NULL;

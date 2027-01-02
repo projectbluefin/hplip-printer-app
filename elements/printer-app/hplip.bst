@@ -6,12 +6,17 @@ sources:
     url: salsa:printing-team/hplip.v2.git
     track: debian/*
     # Keep # source-tag immediately above ref for Renovate and registry-actions.yml.
+    # 0008 is a local fix; drop it once upstream sizes the black row buffer for
+    # the whole bytes that Job::unpackBits writes.
     # Drop patches/oci-hplip/0003-backport-3.26.6-security-fixes.patch and
     # patches/oci-hplip/0004-backport-3.26.10-security-fixes.patch once Debian
     # tags debian/3.26.10+dfsg0-1 or later (drop 0003 if Debian tags 3.26.6 first).
     # 0005 is a local fix; drop it only once upstream sizes the colour buffers per page.
     # 0006 is a local fix; drop it once the pinned Debian source handles HBPL1
     # margin rounding and validates the printable width against each raster row.
+    # 0007 is a local fix; drop it once upstream sizes the RGBW colour buffers
+    # for both each page's width and page 1's printable_width, validates page
+    # widths for every colour space, and clears the row buffer per page.
     # source-tag: debian/3.26.4+dfsg0-3
     ref: debian/3.26.4+dfsg0-3-0-gf27f786d5f1060cce7c92e42488bd5e5d00ba135
   - kind: patch_queue
