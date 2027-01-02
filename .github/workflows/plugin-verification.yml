@@ -31,7 +31,7 @@ jobs:
           cp files/hplip-plugin-signing-key-2025.asc "$fixtures/signing-key.asc"
           # Must match HPLIP's version in elements/printer-app/hplip.bst.
           for suffix in run run.asc; do
-            curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 \
+            curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 --retry-all-errors \
               "https://www.openprinting.org/download/printdriver/auxfiles/HP/plugins/hplip-3.26.4-plugin.$suffix" \
               -o "$fixtures/plugin.$suffix"
           done
